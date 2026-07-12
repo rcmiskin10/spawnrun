@@ -29,6 +29,10 @@ ${bold("FLAGS")} (override .spawnrun.json / defaults)
   --pr                  loop: push + open a PR at the end (never merges)
   --cron "<expr>"       schedule: cron expression (e.g. "0 2 * * *")
   --install             schedule: append the cron entry to your crontab
+  --target <name>       where run/loop execute: local (default) | ssh | exec
+  --ssh-host <host>     target ssh: remote host (e.g. you@box; Tailscale name ok)
+  --remote-dir <dir>    target ssh: working dir on the remote
+  --exec-template <t>   target exec: command template containing {CMD}
   --allow-api-billing   permit running with ANTHROPIC_API_KEY set (paid API) — off by default
   -h, --help            this help
   -v, --version         version
@@ -49,6 +53,10 @@ function parseFlags(argv) {
     else if (a === "--install") flags.install = true;
     else if (a === "--allow-api-billing") flags.allowApiBilling = true;
     else if (a === "--cron") flags.cron = argv[++i];
+    else if (a === "--target") flags.target = argv[++i];
+    else if (a === "--ssh-host") flags.sshHost = argv[++i];
+    else if (a === "--remote-dir") flags.remoteDir = argv[++i];
+    else if (a === "--exec-template") flags.execTemplate = argv[++i];
     else if (a === "--max-iterations") flags.maxIterations = Number(argv[++i]);
     else if (a === "--error-threshold") flags.errorThreshold = Number(argv[++i]);
     else if (a === "--max-turns") flags.maxTurns = Number(argv[++i]);
@@ -77,6 +85,13 @@ async function main() {
     config = { ...loadConfig(), ...flags };
   } catch (e) {
     die(e.message);
+  }
+
+  // Target re-dispatch: run/loop can execute on a remote host (ssh) or inside a
+  // VM/container (exec). Everything else stays local.
+  if ((cmd === "run" || cmd === "loop") && config.target && config.target !== "local") {
+    const { dispatchToTarget } = await import("./lib/targets.mjs");
+    process.exit(dispatchToTarget(cmd, rest, config));
   }
 
   switch (cmd) {

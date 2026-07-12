@@ -32,6 +32,16 @@ export const DEFAULTS = {
 
   // Billing guarantee.
   allowApiBilling: false, // when false, refuse to run if ANTHROPIC_API_KEY is set
+
+  // Execution target — WHERE run/loop execute. Swap without changing commands.
+  //   "local" (default): srt on this machine.
+  //   "ssh":  re-dispatch to a remote box; set sshHost + (optional) remoteDir.
+  //   "exec": run inside any VM/container via a command template with {CMD},
+  //           e.g. "docker run --rm -v $PWD:/w -w /w my-img {CMD}". No vendor SDK.
+  target: "local",
+  sshHost: null, // e.g. "you@hetzner-box" (Tailscale name works)
+  remoteDir: null, // working dir on the remote (defaults to the ssh login dir)
+  execTemplate: null, // must contain {CMD}
 };
 
 export const CONFIG_FILENAME = ".spawnrun.json";

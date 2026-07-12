@@ -9,6 +9,13 @@ import { tmpdir } from "node:os";
 import { DEFAULTS, loadConfig } from "../src/lib/config.mjs";
 import { writeSrtSettings, buildSandboxedClaudeArgv } from "../src/lib/srt.mjs";
 import { assertSubscriptionOrThrow } from "../src/lib/billing.mjs";
+import {
+  shellQuote,
+  filterTargetFlags,
+  buildInnerArgv,
+  buildSshCommand,
+  buildExecCommand,
+} from "../src/lib/targets.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
 const node = (args, opts = {}) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...opts });
@@ -103,6 +110,34 @@ test("schedule prints a cron line and does not install without --install", () =>
 
 test("schedule requires --cron", () => {
   assert.notEqual(node(["schedule", "goal"]).status, 0);
+});
+
+test("target: filterTargetFlags strips target tokens but keeps the rest", () => {
+  const rest = ["a goal", "--pr", "--target", "ssh", "--ssh-host", "me@box", "--max-turns", "10"];
+  assert.deepEqual(filterTargetFlags(rest), ["a goal", "--pr", "--max-turns", "10"]);
+});
+
+test("target: buildInnerArgv forces --target local (no recursion)", () => {
+  const inner = buildInnerArgv("loop", ["goal", "--pr"]);
+  assert.deepEqual(inner, ["spawnrun", "loop", "goal", "--pr", "--target", "local"]);
+});
+
+test("target: ssh command cds into the remote dir and runs the inner command", () => {
+  const [bin, args] = buildSshCommand({ host: "me@box", dir: "/srv/app", innerStr: "spawnrun loop 'g'" });
+  assert.equal(bin, "ssh");
+  assert.equal(args[0], "me@box");
+  assert.match(args[1], /^cd '\/srv\/app' && spawnrun loop 'g'$/);
+});
+
+test("target: exec substitutes {CMD} into the template", () => {
+  const [bin, args] = buildExecCommand({ template: "docker run img {CMD}", innerStr: "spawnrun run 'x'" });
+  assert.equal(bin, "sh");
+  assert.equal(args[0], "-c");
+  assert.equal(args[1], "docker run img spawnrun run 'x'");
+});
+
+test("target: shellQuote escapes embedded single quotes", () => {
+  assert.equal(shellQuote("it's"), `'it'\\''s'`);
 });
 
 test("init writes .spawnrun.json into a fresh dir", () => {

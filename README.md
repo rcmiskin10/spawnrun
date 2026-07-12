@@ -97,6 +97,30 @@ Defaults are safe; override per-repo or with flags (`--max-iterations`, `--max-t
 `.claude/skills/` so an agent knows to reach for `spawnrun` (instead of a bare `--dangerously-skip-permissions`)
 whenever autonomous/overnight/loop work comes up.
 
+## Execution targets — swap where runs happen without changing commands
+
+The same `run`/`loop` commands can execute in three places. Set `target` in `.spawnrun.json` or pass
+`--target`:
+
+| Target | Where it runs | Config |
+|---|---|---|
+| `local` (default) | srt on this machine | — |
+| `ssh` | a remote box (e.g. your Hetzner/Tailscale VM) | `--ssh-host you@box [--remote-dir /srv/app]` |
+| `exec` | any VM/container, via a command template | `--exec-template "<cmd with {CMD}>"` |
+
+```bash
+# run on your always-on box (needs spawnrun + the repo already there)
+spawnrun loop "add pagination" --pr --target ssh --ssh-host you@hetzner --remote-dir /srv/app
+
+# run inside a throwaway container/microVM — no vendor SDK, just your CLI:
+spawnrun run "fix tests" --target exec --exec-template "docker run --rm -v \$PWD:/w -w /w node:22 {CMD}"
+spawnrun run "fix tests" --target exec --exec-template "e2b sandbox run -- {CMD}"
+```
+
+`{CMD}` is replaced with the on-target `spawnrun … --target local` invocation, so isolation + billing
+guarantees still apply inside the target. This is how you move from the Hetzner box to an ephemeral
+microVM (for untrusted code) by changing one config line — no code change.
+
 ## Overnight runs on a Linux VM (Hetzner / Fly / DO)
 
 A laptop sleeps and cron won't fire; a cheap always-on VM (~$5–12/mo) is the reliable place for
