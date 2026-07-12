@@ -97,6 +97,24 @@ Defaults are safe; override per-repo or with flags (`--max-iterations`, `--max-t
 `.claude/skills/` so an agent knows to reach for `spawnrun` (instead of a bare `--dangerously-skip-permissions`)
 whenever autonomous/overnight/loop work comes up.
 
+## Overnight runs on a Linux VM (Hetzner / Fly / DO)
+
+A laptop sleeps and cron won't fire; a cheap always-on VM (~$5–12/mo) is the reliable place for
+overnight autonomous runs. On Linux, srt isolates via **bubblewrap** (the Seatbelt counterpart), so
+the VM needs it installed — the bootstrap handles that:
+
+```bash
+# on the VM (e.g. ssh in over Tailscale — keep the box off the public internet)
+curl -fsSL https://raw.githubusercontent.com/rcmiskin10/spawnrun/main/scripts/bootstrap-linux.sh | bash
+claude                       # log in once (subscription OAuth device code); never set ANTHROPIC_API_KEY
+spawnrun setup && spawnrun doctor
+spawnrun schedule "<goal>" --cron "0 2 * * *" --pr --install   # PR-only, review in the morning
+```
+
+Keep long-lived cloud creds **off** the box; use a fine-grained GitHub token scoped to the target repo.
+The box still needs outbound access to `api.anthropic.com` + GitHub (both in the egress allowlist);
+Tailscale secures access *to* the box, it doesn't gate that egress.
+
 ## Bash fallback
 
 No Node? `scripts/claude-sandbox.sh` mirrors `spawnrun run` for a single bounded pass.
