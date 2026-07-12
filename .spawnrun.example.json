@@ -14,6 +14,7 @@
     "codeload.github.com"
   ],
   "denyWrite": [".env", ".env.local", ".env.production", "~/.ssh", "~/.aws"],
+  "denyRead": ["~/.ssh", "~/.aws"],
   "branchPrefix": "spawnrun/",
   "openPR": false,
   "doneSentinel": "<SPAWNRUN_DONE>",

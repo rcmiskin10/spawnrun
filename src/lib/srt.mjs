@@ -16,9 +16,13 @@ export function hasSrt() {
 export function writeSrtSettings(config, cwd) {
   const dir = mkdtempSync(join(tmpdir(), "spawnrun-"));
   const file = join(dir, "srt-settings.json");
+  // srt v1.x expects all four filesystem arrays present. Reads default to
+  // allow-all except denyRead (secrets); ~/.claude stays readable so OAuth works.
   const settings = {
     network: { allowedDomains: config.allowedDomains, deniedDomains: [] },
     filesystem: {
+      denyRead: config.denyRead,
+      allowRead: [],
       allowWrite: [cwd, tmpdir(), join(process.env.HOME || "", ".claude")],
       denyWrite: config.denyWrite,
     },

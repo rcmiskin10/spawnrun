@@ -25,6 +25,8 @@ cat >"$SETTINGS" <<JSON
 {
   "network": { "allowedDomains": [${DOMAINS_JSON}], "deniedDomains": [] },
   "filesystem": {
+    "denyRead": ["$HOME/.ssh", "$HOME/.aws"],
+    "allowRead": [],
     "allowWrite": [".", "${TMPDIR:-/tmp}", "$HOME/.claude"],
     "denyWrite": [".env", ".env.local", ".env.production", "$HOME/.ssh", "$HOME/.aws"]
   }

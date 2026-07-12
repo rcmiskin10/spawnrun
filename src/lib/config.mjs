@@ -21,6 +21,9 @@ export const DEFAULTS = {
     "codeload.github.com",
   ],
   denyWrite: [".env", ".env.local", ".env.production", "~/.ssh", "~/.aws"],
+  // Secrets the agent should never read/exfiltrate. NOT ~/.claude (holds the
+  // OAuth creds Claude Code needs). Reads are otherwise allow-all.
+  denyRead: ["~/.ssh", "~/.aws"],
 
   // Output discipline.
   branchPrefix: "spawnrun/", // loop always works on its own branch, never main

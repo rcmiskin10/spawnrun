@@ -76,6 +76,10 @@ test("srt settings JSON is deny-by-default with a scoped write root", () => {
   const s = JSON.parse(readFileSync(file, "utf8"));
   assert.deepEqual(s.network.deniedDomains, []);
   assert.ok(s.network.allowedDomains.length > 0);
+  // srt v1.x requires all four filesystem arrays present
+  for (const k of ["denyRead", "allowRead", "allowWrite", "denyWrite"]) {
+    assert.ok(Array.isArray(s.filesystem[k]), `filesystem.${k} must be an array`);
+  }
   assert.ok(s.filesystem.allowWrite.includes(cwd));
   rmSync(cwd, { recursive: true, force: true });
 });
