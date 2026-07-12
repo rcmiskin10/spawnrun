@@ -1,0 +1,35 @@
+{
+  "name": "spawnrun",
+  "version": "0.1.0",
+  "description": "Safe-by-default autonomous Claude Code: OS-level isolation + a hard subscription-billing guarantee + a bounded PR-only agent loop. One install.",
+  "type": "module",
+  "bin": {
+    "spawnrun": "src/cli.mjs"
+  },
+  "files": [
+    "src/",
+    "scripts/",
+    "skills/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "claude-code",
+    "claude",
+    "agent",
+    "autonomous",
+    "sandbox",
+    "srt",
+    "isolation",
+    "ralph",
+    "cli"
+  ],
+  "license": "MIT",
+  "dependencies": {}
+}

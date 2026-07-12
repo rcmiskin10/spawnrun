@@ -1,0 +1,21 @@
+{
+  "maxIterations": 8,
+  "errorThreshold": 3,
+  "maxTurns": 30,
+  "allowedDomains": [
+    "api.anthropic.com",
+    "claude.ai",
+    "*.anthropic.com",
+    "registry.npmjs.org",
+    "*.npmjs.org",
+    "github.com",
+    "*.github.com",
+    "objects.githubusercontent.com",
+    "codeload.github.com"
+  ],
+  "denyWrite": [".env", ".env.local", ".env.production", "~/.ssh", "~/.aws"],
+  "branchPrefix": "spawnrun/",
+  "openPR": false,
+  "doneSentinel": "<SPAWNRUN_DONE>",
+  "allowApiBilling": false
+}

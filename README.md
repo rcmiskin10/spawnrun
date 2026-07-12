@@ -1,0 +1,106 @@
+# spawnrun
+
+**Safe-by-default autonomous Claude Code.** One install gives you OS-level isolation, a hard
+subscription-billing guarantee, and a bounded PR-only agent loop — so you can let Claude Code run
+unattended (overnight, in a loop, no human in the loop) without risking your machine, your data, or a
+surprise API bill.
+
+`spawnrun` doesn't reinvent anything. It's an opinionated composition of tools that already exist
+(`srt`, Claude Code's headless mode, the ralph loop pattern) wired together **safe by default**, with
+the one guarantee none of them ships on its own: *you stay on your Claude subscription, never the paid
+per-token API.*
+
+> ⚠️ Early release (v0.1). Depends on `@anthropic-ai/sandbox-runtime` (`srt`), which is itself an
+> experimental Anthropic project. Treat isolation as protection against an *overeager* agent, not a
+> *malicious* one — only run trusted repos unattended.
+
+## Why
+
+Running `claude --dangerously-skip-permissions` unattended on your host is dangerous: there's no
+isolation boundary, MCP servers/hooks/file tools run unconstrained, and a stray `ANTHROPIC_API_KEY`
+silently bills the paid API. `spawnrun` closes all three holes:
+
+- **Isolation** — every run is wrapped in `srt` (macOS Seatbelt / Linux bubblewrap) with a
+  deny-by-default network allowlist. Nothing reaches the internet except the domains you list.
+- **Subscription billing, guaranteed** — `spawnrun` refuses to run if `ANTHROPIC_API_KEY` is set, and
+  pins Claude Code to subscription OAuth (`forceLoginMethod=claudeai`). No accidental API spend.
+- **Bounded, PR-only output** — the loop caps iterations, turns, and consecutive errors; works on its
+  own branch; opens a PR; and **never merges** to your base branch. A human always reviews.
+
+## Install
+
+```bash
+# global CLI
+npm install -g spawnrun
+
+# or clone and run (zero build step)
+git clone https://github.com/rcmiskin10/spawnrun && cd spawnrun
+node src/cli.mjs --help
+```
+
+Requires Node ≥18, [Claude Code](https://claude.com/claude-code) logged in on a Pro/Max plan, and
+(for `--pr`) the GitHub CLI `gh`.
+
+## Quickstart
+
+```bash
+spawnrun setup        # install srt + pin subscription billing (idempotent)
+spawnrun doctor       # confirm auth/billing/isolation are safe (exit 0 = go)
+
+spawnrun run "fix the failing tests in this repo"       # one bounded sandboxed pass
+
+spawnrun init                                            # write .spawnrun.json (optional)
+spawnrun loop "add pagination to the users API" --pr     # bounded PR-only autonomous loop
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `spawnrun setup` | Install `srt`, pin `forceLoginMethod=claudeai`, warn if `ANTHROPIC_API_KEY` is set. Idempotent. |
+| `spawnrun doctor` | Check auth/billing/isolation/tooling. Exit non-zero if anything is unsafe. |
+| `spawnrun run "<task>"` | One bounded, sandboxed, subscription-billed Claude Code pass. |
+| `spawnrun loop "<goal>"` | Bounded PR-only loop: fresh-context iterations until done, error cap, own branch, never merges. |
+| `spawnrun schedule "<goal>" --cron "0 2 * * *"` | Print (or `--install`) a cron entry that runs a bounded loop. Best on a cloud VM — laptop sleep suspends cron. |
+| `spawnrun init` | Drop a `.spawnrun.json` into the current repo. |
+
+## Configuration (`.spawnrun.json`)
+
+Defaults are safe; override per-repo or with flags (`--max-iterations`, `--max-turns`,
+`--error-threshold`, `--pr`, `--allow-api-billing`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `maxIterations` | `8` | hard cap on loop passes |
+| `errorThreshold` | `3` | consecutive failed passes before stopping |
+| `maxTurns` | `30` | per-pass Claude Code turn cap |
+| `allowedDomains` | Anthropic/npm/GitHub | deny-by-default egress allowlist |
+| `denyWrite` | `.env`, `~/.ssh`, `~/.aws`, … | paths the sandbox may never write |
+| `branchPrefix` | `spawnrun/` | loop branch namespace |
+| `openPR` | `false` | push + open a PR at loop end (never merges) |
+| `doneSentinel` | `<SPAWNRUN_DONE>` | token the agent prints when the goal is complete |
+| `allowApiBilling` | `false` | permit running with `ANTHROPIC_API_KEY` set (paid API) |
+
+## How the loop works
+
+1. Creates a fresh branch off your current HEAD (never touches it again).
+2. Each iteration: a clean-context sandboxed Claude Code pass reads `SPAWNRUN_NOTES.md`, does the next
+   chunk, runs tests/build, appends progress, and prints the done-sentinel only when the whole goal is
+   complete and verified.
+3. Commits after every successful iteration.
+4. Stops on: the sentinel, the consecutive-error threshold, or the max-iteration cap.
+5. With `--pr`: pushes and opens a PR. **You** merge.
+
+## Claude Code skill
+
+`skills/safe-autonomous-run/` is a bundled Claude Code skill — copy it into your project's
+`.claude/skills/` so an agent knows to reach for `spawnrun` (instead of a bare `--dangerously-skip-permissions`)
+whenever autonomous/overnight/loop work comes up.
+
+## Bash fallback
+
+No Node? `scripts/claude-sandbox.sh` mirrors `spawnrun run` for a single bounded pass.
+
+## License
+
+MIT

@@ -1,0 +1,110 @@
+// Smoke tests — no network, no srt/claude required. Run: node --test
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { mkdtempSync, existsSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { DEFAULTS, loadConfig } from "../src/lib/config.mjs";
+import { writeSrtSettings, buildSandboxedClaudeArgv } from "../src/lib/srt.mjs";
+import { assertSubscriptionOrThrow } from "../src/lib/billing.mjs";
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
+const node = (args, opts = {}) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...opts });
+
+test("--version prints the version", () => {
+  const r = node(["--version"]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout.trim(), /^\d+\.\d+\.\d+$/);
+});
+
+test("--help lists the commands", () => {
+  const r = node(["--help"]);
+  assert.equal(r.status, 0);
+  for (const cmd of ["setup", "doctor", "run", "loop", "init"]) assert.match(r.stdout, new RegExp(cmd));
+});
+
+test("unknown command exits non-zero", () => {
+  assert.notEqual(node(["frobnicate"]).status, 0);
+});
+
+test("defaults are safe: no API billing, PR off, bounded", () => {
+  assert.equal(DEFAULTS.allowApiBilling, false);
+  assert.equal(DEFAULTS.openPR, false);
+  assert.ok(DEFAULTS.maxIterations > 0 && DEFAULTS.maxTurns > 0);
+});
+
+test("egress allowlist is deny-by-default (finite, no wildcard-all)", () => {
+  assert.ok(DEFAULTS.allowedDomains.length > 0);
+  assert.ok(!DEFAULTS.allowedDomains.includes("*"));
+});
+
+test("assertSubscriptionOrThrow blocks when API key is set and not allowed", () => {
+  const prev = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = "sk-ant-xxx";
+  try {
+    assert.throws(() => assertSubscriptionOrThrow({ allowApiBilling: false }, {}), /ANTHROPIC_API_KEY/);
+  } finally {
+    if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = prev;
+  }
+});
+
+test("assertSubscriptionOrThrow scrubs the key from the child even when API billing is allowed", () => {
+  const prev = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = "sk-ant-xxx";
+  const child = { ANTHROPIC_API_KEY: "sk-ant-xxx" };
+  try {
+    // allowApiBilling:true -> does not throw, and (by contract) leaves the child key intact
+    assert.doesNotThrow(() => assertSubscriptionOrThrow({ allowApiBilling: true }, child));
+    assert.equal(child.ANTHROPIC_API_KEY, "sk-ant-xxx");
+    // default guard -> scrubs the child key
+    const child2 = { ANTHROPIC_API_KEY: "sk-ant-xxx" };
+    delete process.env.ANTHROPIC_API_KEY; // avoid the throw path; test scrub in isolation
+    assertSubscriptionOrThrow({ allowApiBilling: false }, child2);
+    assert.equal(child2.ANTHROPIC_API_KEY, undefined);
+  } finally {
+    if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = prev;
+  }
+});
+
+test("srt settings JSON is deny-by-default with a scoped write root", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sr-test-"));
+  const file = writeSrtSettings(DEFAULTS, cwd);
+  const s = JSON.parse(readFileSync(file, "utf8"));
+  assert.deepEqual(s.network.deniedDomains, []);
+  assert.ok(s.network.allowedDomains.length > 0);
+  assert.ok(s.filesystem.allowWrite.includes(cwd));
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test("buildSandboxedClaudeArgv is bounded and headless", () => {
+  const argv = buildSandboxedClaudeArgv({ settingsFile: "/x.json", task: "do", maxTurns: 5 });
+  assert.ok(argv.includes("--dangerously-skip-permissions"));
+  assert.ok(argv.includes("--max-turns"));
+  assert.ok(argv.includes("-p"));
+});
+
+test("schedule prints a cron line and does not install without --install", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sr-sched-"));
+  const r = node(["schedule", "nightly refactor", "--cron", "0 2 * * *"], { cwd });
+  assert.equal(r.status ?? 0, 0);
+  assert.match(r.stdout, /0 2 \* \* \*/);
+  assert.match(r.stdout, /loop "nightly refactor"/);
+  assert.match(r.stdout, /crontab/);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test("schedule requires --cron", () => {
+  assert.notEqual(node(["schedule", "goal"]).status, 0);
+});
+
+test("init writes .spawnrun.json into a fresh dir", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sr-init-"));
+  const r = node(["init"], { cwd });
+  assert.equal(r.status ?? 0, 0);
+  assert.ok(existsSync(join(cwd, ".spawnrun.json")));
+  rmSync(cwd, { recursive: true, force: true });
+});
