@@ -146,3 +146,5 @@ No Node? `scripts/claude-sandbox.sh` mirrors `spawnrun run` for a single bounded
 ## License
 
 MIT
+
+> Runs safely in an isolated container on your own subscription.
