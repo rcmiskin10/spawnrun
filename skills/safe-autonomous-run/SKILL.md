@@ -10,9 +10,10 @@ Run Claude Code with no human in the loop, **safely**, via the `spawnrun` CLI. N
 
 ## The rules this skill enforces
 
-1. **Isolation is mandatory.** Autonomous runs go through `srt` (OS-level sandbox) with a
-   deny-by-default egress allowlist. The built-in Bash sandbox alone is insufficient (it constrains
-   only Bash, not MCP servers / hooks / file tools).
+1. **Isolation is mandatory.** Autonomous runs go through an isolation backend with a deny-by-default
+   egress allowlist — `srt` (host OS-sandbox, default; great on macOS) or `--isolation container` (a
+   throwaway Docker container; use on Linux VMs, where `srt`-on-host is painful). The built-in Bash
+   sandbox alone is insufficient (it constrains only Bash, not MCP servers / hooks / file tools).
 2. **Subscription billing, guaranteed.** Never set `ANTHROPIC_API_KEY` for these runs — it silently
    switches to paid per-token API. `spawnrun` refuses to run if it is set.
 3. **Bounded + PR-only.** Every run has a turn cap; the loop has a max-iteration and consecutive-error
@@ -25,6 +26,9 @@ Run Claude Code with no human in the loop, **safely**, via the `spawnrun` CLI. N
 3. One bounded pass: `spawnrun run "<task>"`.
 4. Autonomous loop toward a goal: `spawnrun loop "<goal>" --pr --max-iterations 8`.
 5. Review the PR. **A human merges** — the loop never does.
+
+On a Linux VM, add `--isolation container` to steps 2–4 (auth is a subscription token in
+`~/.claude.env` from `claude setup-token`; the container firewalls egress to Anthropic-only).
 
 ## Do NOT
 

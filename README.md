@@ -10,9 +10,9 @@ surprise API bill.
 the one guarantee none of them ships on its own: *you stay on your Claude subscription, never the paid
 per-token API.*
 
-> ⚠️ Early release (v0.1). Depends on `@anthropic-ai/sandbox-runtime` (`srt`), which is itself an
-> experimental Anthropic project. Treat isolation as protection against an *overeager* agent, not a
-> *malicious* one — only run trusted repos unattended.
+> ⚠️ Early release (v0.1). The default `srt` backend depends on `@anthropic-ai/sandbox-runtime`, an
+> experimental Anthropic project (the `container` backend doesn't need it). Treat isolation as
+> protection against an *overeager* agent, not a *malicious* one — only run trusted repos unattended.
 
 ## Why
 
@@ -20,8 +20,9 @@ Running `claude --dangerously-skip-permissions` unattended on your host is dange
 isolation boundary, MCP servers/hooks/file tools run unconstrained, and a stray `ANTHROPIC_API_KEY`
 silently bills the paid API. `spawnrun` closes all three holes:
 
-- **Isolation** — every run is wrapped in `srt` (macOS Seatbelt / Linux bubblewrap) with a
-  deny-by-default network allowlist. Nothing reaches the internet except the domains you list.
+- **Isolation** — every run is wrapped in a sandbox with a deny-by-default network allowlist:
+  either `srt` (macOS Seatbelt / Linux bubblewrap, default) or a throwaway Docker **container**
+  (`--isolation container`). Nothing reaches the internet except the domains you allow.
 - **Subscription billing, guaranteed** — `spawnrun` refuses to run if `ANTHROPIC_API_KEY` is set, and
   pins Claude Code to subscription OAuth (`forceLoginMethod=claudeai`). No accidental API spend.
 - **Bounded, PR-only output** — the loop caps iterations, turns, and consecutive errors; works on its
@@ -38,8 +39,9 @@ git clone https://github.com/rcmiskin10/spawnrun && cd spawnrun
 node src/cli.mjs --help
 ```
 
-Requires Node ≥18, [Claude Code](https://claude.com/claude-code) logged in on a Pro/Max plan, and
-(for `--pr`) the GitHub CLI `gh`.
+Requires Node ≥18 and (for `--pr`) the GitHub CLI `gh`. Then, depending on the isolation backend:
+- **`srt`** (default): [Claude Code](https://claude.com/claude-code) installed and logged in on a Pro/Max plan.
+- **`container`**: Docker installed, plus a subscription token in `~/.claude.env` (see [Isolation backends](#isolation-backends--srt-default-or-container)). Claude Code runs *inside* the image, so it need not be on the host.
 
 ## Quickstart
 
@@ -57,29 +59,52 @@ spawnrun loop "add pagination to the users API" --pr     # bounded PR-only auton
 
 | Command | What it does |
 |---|---|
-| `spawnrun setup` | Install `srt`, pin `forceLoginMethod=claudeai`, warn if `ANTHROPIC_API_KEY` is set. Idempotent. |
-| `spawnrun doctor` | Check auth/billing/isolation/tooling. Exit non-zero if anything is unsafe. |
-| `spawnrun run "<task>"` | One bounded, sandboxed, subscription-billed Claude Code pass. |
+| `spawnrun setup` | Prepare the chosen backend (install `srt` + pin `forceLoginMethod=claudeai`, **or** build the container image + check the token file), warn if `ANTHROPIC_API_KEY` is set. Idempotent. Honors `--isolation`. |
+| `spawnrun doctor` | Check billing/isolation/tooling for the chosen backend. Exit non-zero if anything is unsafe. Honors `--isolation`. |
+| `spawnrun run "<task>"` | One bounded, isolated, subscription-billed Claude Code pass. |
 | `spawnrun loop "<goal>"` | Bounded PR-only loop: fresh-context iterations until done, error cap, own branch, never merges. |
 | `spawnrun schedule "<goal>" --cron "0 2 * * *"` | Print (or `--install`) a cron entry that runs a bounded loop. Best on a cloud VM — laptop sleep suspends cron. |
 | `spawnrun init` | Drop a `.spawnrun.json` into the current repo. |
 
 ## Configuration (`.spawnrun.json`)
 
-Defaults are safe; override per-repo or with flags (`--max-iterations`, `--max-turns`,
-`--error-threshold`, `--pr`, `--allow-api-billing`).
+Defaults are safe. Generate a starter file with `spawnrun init`, then override per-repo or with flags.
+Every key below has a matching flag where it makes sense (`--max-iterations`, `--max-turns`,
+`--error-threshold`, `--pr`, `--allow-api-billing`, `--isolation`, `--container-image`,
+`--container-env-file`, `--target`, `--ssh-host`, `--remote-dir`, `--exec-template`). See `spawnrun --help`.
+
+**Loop kill-criteria & output**
 
 | Key | Default | Meaning |
 |---|---|---|
 | `maxIterations` | `8` | hard cap on loop passes |
 | `errorThreshold` | `3` | consecutive failed passes before stopping |
 | `maxTurns` | `30` | per-pass Claude Code turn cap |
-| `allowedDomains` | Anthropic/npm/GitHub | deny-by-default egress allowlist |
-| `denyWrite` | `.env`, `~/.ssh`, `~/.aws`, … | paths the sandbox may never write |
 | `branchPrefix` | `spawnrun/` | loop branch namespace |
 | `openPR` | `false` | push + open a PR at loop end (never merges) |
 | `doneSentinel` | `<SPAWNRUN_DONE>` | token the agent prints when the goal is complete |
 | `allowApiBilling` | `false` | permit running with `ANTHROPIC_API_KEY` set (paid API) |
+
+**Isolation backend**
+
+| Key | Default | Meaning |
+|---|---|---|
+| `isolation` | `"srt"` | isolation backend: `"srt"` (host) or `"container"` (Docker) |
+| `allowedDomains` | Anthropic/npm/GitHub | **srt**: deny-by-default egress allowlist |
+| `denyWrite` | `.env`, `~/.ssh`, `~/.aws` | **srt**: paths the sandbox may never write |
+| `denyRead` | `~/.ssh`, `~/.aws` | **srt**: paths the sandbox may never read (secrets) |
+| `containerImage` | `"spawnrun-arm"` | **container**: image name (auto-built from `assets/container`) |
+| `containerEnvFile` | `"~/.claude.env"` | **container**: file holding `CLAUDE_CODE_OAUTH_TOKEN` |
+| `containerAllowDomains` | `[]` | **container**: extra egress hosts beyond Anthropic (e.g. `registry.npmjs.org`) |
+
+**Execution target** (where `run`/`loop` execute — see [Execution targets](#execution-targets--swap-where-runs-happen-without-changing-commands))
+
+| Key | Default | Meaning |
+|---|---|---|
+| `target` | `"local"` | `local` \| `ssh` \| `exec` |
+| `sshHost` | `null` | target `ssh`: `you@box` (Tailscale name ok) |
+| `remoteDir` | `null` | target `ssh`: working dir on the remote |
+| `execTemplate` | `null` | target `exec`: command template containing `{CMD}` |
 
 ## How the loop works
 
