@@ -17,6 +17,7 @@ import {
   buildExecCommand,
 } from "../src/lib/targets.mjs";
 import { buildContainerRunArgv, expandHome, DEFAULT_IMAGE } from "../src/lib/container.mjs";
+import { buildCommitArgs } from "../src/lib/git.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
 const node = (args, opts = {}) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...opts });
@@ -209,6 +210,17 @@ test("--help documents container isolation", () => {
   const r = node(["--help"]);
   assert.match(r.stdout, /--isolation/);
   assert.match(r.stdout, /container/);
+});
+
+test("commit: falls back to a spawnrun identity only when the user has none", () => {
+  // no identity configured -> inject -c user.name/user.email so `git commit` works
+  const withFallback = buildCommitArgs("msg", false);
+  assert.ok(withFallback.includes("user.name=spawnrun"));
+  assert.ok(withFallback.some((a) => a.startsWith("user.email=")));
+  assert.deepEqual(withFallback.slice(-2), ["-m", "msg"]);
+  // identity present -> never override the user's real config
+  const noOverride = buildCommitArgs("msg", true);
+  assert.deepEqual(noOverride, ["commit", "-m", "msg"]);
 });
 
 test("init writes .spawnrun.json into a fresh dir", () => {

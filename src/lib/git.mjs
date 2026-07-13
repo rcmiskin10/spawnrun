@@ -32,9 +32,26 @@ export function hasChanges() {
   return git(["status", "--porcelain"]).stdout.trim().length > 0;
 }
 
+// True when a committer identity is configured (repo or global). On a freshly
+// provisioned box (e.g. a fresh VM user) it usually isn't, and a bare `git
+// commit` then fails with "Please tell me who you are" — which silently produced
+// empty branches. We fall back to a spawnrun identity only when none is set.
+export function hasGitIdentity() {
+  return git(["config", "user.email"]).stdout.trim().length > 0;
+}
+
+// Build `git commit` args, injecting a fallback identity iff the user has none.
+// Using -c (not `git config`) leaves the user's real config untouched.
+export function buildCommitArgs(message, hasIdentity) {
+  const id = hasIdentity
+    ? []
+    : ["-c", "user.name=spawnrun", "-c", "user.email=spawnrun@users.noreply.github.com"];
+  return [...id, "commit", "-m", message];
+}
+
 export function commitAll(message) {
   git(["add", "-A"]);
-  return git(["commit", "-m", message]).status === 0;
+  return git(buildCommitArgs(message, hasGitIdentity())).status === 0;
 }
 
 export function push(branch) {
