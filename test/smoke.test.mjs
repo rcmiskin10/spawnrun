@@ -16,6 +16,7 @@ import {
   buildSshCommand,
   buildExecCommand,
 } from "../src/lib/targets.mjs";
+import { buildContainerRunArgv, expandHome, DEFAULT_IMAGE } from "../src/lib/container.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.mjs");
 const node = (args, opts = {}) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", ...opts });
@@ -112,6 +113,14 @@ test("schedule requires --cron", () => {
   assert.notEqual(node(["schedule", "goal"]).status, 0);
 });
 
+test("schedule --isolation container bakes the flag into the cron line", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "sr-sched-c-"));
+  const r = node(["schedule", "nightly", "--cron", "0 3 * * *", "--isolation", "container"], { cwd });
+  assert.equal(r.status ?? 0, 0);
+  assert.match(r.stdout, /--isolation container/);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
 test("target: filterTargetFlags strips target tokens but keeps the rest", () => {
   const rest = ["a goal", "--pr", "--target", "ssh", "--ssh-host", "me@box", "--max-turns", "10"];
   assert.deepEqual(filterTargetFlags(rest), ["a goal", "--pr", "--max-turns", "10"]);
@@ -138,6 +147,68 @@ test("target: exec substitutes {CMD} into the template", () => {
 
 test("target: shellQuote escapes embedded single quotes", () => {
   assert.equal(shellQuote("it's"), `'it'\\''s'`);
+});
+
+test("isolation defaults to srt (container is opt-in)", () => {
+  assert.equal(DEFAULTS.isolation, "srt");
+  assert.equal(DEFAULTS.containerEnvFile, "~/.claude.env");
+  assert.ok(Array.isArray(DEFAULTS.containerAllowDomains));
+});
+
+test("container: buildContainerRunArgv is bounded, locked, token-only, cwd-mounted", () => {
+  const argv = buildContainerRunArgv({
+    image: DEFAULT_IMAGE,
+    envFile: "/home/me/.claude.env",
+    cwd: "/srv/app",
+    task: "do the thing",
+    maxTurns: 15,
+    uid: 1000,
+    gid: 1000,
+  });
+  // isolation boundary + firewall needs NET_ADMIN
+  assert.ok(argv.includes("--cap-add=NET_ADMIN"));
+  // auth is the token file only — no host env forwarded
+  assert.ok(argv.includes("--env-file"));
+  assert.ok(argv.includes("/home/me/.claude.env"));
+  // drops to the host uid so the mounted repo stays writable
+  assert.ok(argv.includes("RUN_AS=1000:1000"));
+  // cwd mounted at /repo, working there
+  assert.ok(argv.includes("-v") && argv.includes("/srv/app:/repo"));
+  assert.ok(argv.includes("-w") && argv.includes("/repo"));
+  // bounded, headless claude — never the API key path
+  assert.ok(argv.includes("--dangerously-skip-permissions"));
+  assert.equal(argv[argv.indexOf("--max-turns") + 1], "15");
+  assert.ok(argv.includes("-p") && argv.includes("do the thing"));
+  assert.ok(!argv.some((a) => /ANTHROPIC_API_KEY/.test(a)));
+});
+
+test("container: extra allow-domains are passed through, absent by default", () => {
+  const withExtra = buildContainerRunArgv({
+    envFile: "/e", cwd: "/c", task: "t", maxTurns: 5, uid: 1, gid: 1,
+    allowDomains: ["registry.npmjs.org"],
+  });
+  assert.ok(withExtra.includes("SPAWNRUN_ALLOW_DOMAINS=registry.npmjs.org"));
+  const none = buildContainerRunArgv({ envFile: "/e", cwd: "/c", task: "t", maxTurns: 5, uid: 1, gid: 1 });
+  assert.ok(!none.some((a) => a.startsWith("SPAWNRUN_ALLOW_DOMAINS=")));
+});
+
+test("container: expandHome resolves ~ but leaves absolute paths alone", () => {
+  assert.ok(expandHome("~/.claude.env").endsWith("/.claude.env"));
+  assert.ok(!expandHome("~/.claude.env").startsWith("~"));
+  assert.equal(expandHome("/abs/path"), "/abs/path");
+});
+
+test("container: bundled image assets exist (Dockerfile + firewall + entrypoint)", () => {
+  const root = dirname(fileURLToPath(import.meta.url));
+  for (const f of ["Dockerfile", "init-firewall.sh", "entrypoint.sh"]) {
+    assert.ok(existsSync(join(root, "..", "assets", "container", f)), `missing asset: ${f}`);
+  }
+});
+
+test("--help documents container isolation", () => {
+  const r = node(["--help"]);
+  assert.match(r.stdout, /--isolation/);
+  assert.match(r.stdout, /container/);
 });
 
 test("init writes .spawnrun.json into a fresh dir", () => {

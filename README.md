@@ -91,6 +91,39 @@ Defaults are safe; override per-repo or with flags (`--max-iterations`, `--max-t
 4. Stops on: the sentinel, the consecutive-error threshold, or the max-iteration cap.
 5. With `--pr`: pushes and opens a PR. **You** merge.
 
+## Isolation backends — `srt` (default) or `container`
+
+`spawnrun` isolates the agent two ways; pick with `--isolation` (or `"isolation"` in `.spawnrun.json`):
+
+| Backend | Boundary | Best for |
+|---|---|---|
+| `srt` (default) | host OS-isolation (macOS Seatbelt / Linux bubblewrap) + egress allowlist | your Mac; quick local runs |
+| `container` | a throwaway **Docker container** with an in-container egress firewall (Anthropic-only) | Linux VMs, where `srt`-on-host is painful (e.g. Ubuntu 24.04's userns/AppArmor restrictions) |
+
+**Container mode** runs `claude` *inside* the container as the boundary. The bundled image
+(`assets/container/`) bakes Claude Code in and firewalls egress to Anthropic-only via `iptables`;
+`git push` + PR run on the **host**, so the container needs no GitHub token and no GitHub/npm egress.
+Auth is your subscription, passed as a token file — never the paid API key:
+
+```bash
+# one-time: mint a subscription token (Pro/Max) and store it for the container
+claude setup-token
+printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "<paste-token>" > ~/.claude.env && chmod 600 ~/.claude.env
+
+# then run/loop with container isolation (image auto-builds on first use)
+spawnrun setup  --isolation container      # builds the image, checks the token file
+spawnrun doctor --isolation container      # docker + image + token, exit 0 = go
+spawnrun loop "add pagination" --pr --isolation container
+```
+
+Tunables: `--container-image <name>` (default `spawnrun-arm`), `--container-env-file <path>`
+(default `~/.claude.env`), and `containerAllowDomains` in config to widen egress (e.g. add
+`registry.npmjs.org` for a task that installs packages). The `CLAUDE_CODE_OAUTH_TOKEN` is per-user —
+mint your own; `spawnrun` never ships, centralizes, or transmits it.
+
+> Why not the Agent SDK? Subscription OAuth tokens are only sanctioned with the real `claude` CLI, not
+> the Agent SDK. `spawnrun` always drives the CLI. See the token/ToS notes in the design doc.
+
 ## Claude Code skill
 
 `skills/safe-autonomous-run/` is a bundled Claude Code skill — copy it into your project's
@@ -124,16 +157,21 @@ microVM (for untrusted code) by changing one config line — no code change.
 ## Overnight runs on a Linux VM (Hetzner / Fly / DO)
 
 A laptop sleeps and cron won't fire; a cheap always-on VM (~$5–12/mo) is the reliable place for
-overnight autonomous runs. On Linux, srt isolates via **bubblewrap** (the Seatbelt counterpart), so
-the VM needs it installed — the bootstrap handles that:
+overnight autonomous runs. On Linux the recommended backend is **`--isolation container`** — it
+sidesteps the `srt`-on-host friction (Ubuntu 24.04's unprivileged-userns/AppArmor block on
+bubblewrap) by making a Docker container the boundary:
 
 ```bash
 # on the VM (e.g. ssh in over Tailscale — keep the box off the public internet)
 curl -fsSL https://raw.githubusercontent.com/rcmiskin10/spawnrun/main/scripts/bootstrap-linux.sh | bash
-claude                       # log in once (subscription OAuth device code); never set ANTHROPIC_API_KEY
-spawnrun setup && spawnrun doctor
+claude setup-token           # mint a subscription token; store it (see "Isolation backends")
+printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "<token>" > ~/.claude.env && chmod 600 ~/.claude.env
+spawnrun setup  --isolation container && spawnrun doctor --isolation container
 spawnrun schedule "<goal>" --cron "0 2 * * *" --pr --install   # PR-only, review in the morning
 ```
+
+(Prefer host `srt` isolation instead? Drop `--isolation container`; the bootstrap installs bubblewrap
+and, on Ubuntu 24.04, lays down the `bwrap` AppArmor profile.)
 
 Keep long-lived cloud creds **off** the box; use a fine-grained GitHub token scoped to the target repo.
 The box still needs outbound access to `api.anthropic.com` + GitHub (both in the egress allowlist);

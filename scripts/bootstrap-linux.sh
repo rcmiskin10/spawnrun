@@ -17,14 +17,42 @@ step(){ printf '\033[1m▶\033[0m %s\n' "$1"; }
 
 step "spawnrun Linux bootstrap"
 
-# 1. bubblewrap — the OS isolation primitive srt uses on Linux (Seatbelt's counterpart).
-if command -v bwrap >/dev/null 2>&1; then
-  ok "bubblewrap present"
+# 1. srt host-isolation deps: bubblewrap (the Seatbelt counterpart) + ripgrep + socat
+#    (srt shells out to rg and socat; missing them fails the sandbox at run time).
+SRT_PKGS=""
+command -v bwrap >/dev/null 2>&1 || SRT_PKGS="$SRT_PKGS bubblewrap"
+command -v rg    >/dev/null 2>&1 || SRT_PKGS="$SRT_PKGS ripgrep"
+command -v socat >/dev/null 2>&1 || SRT_PKGS="$SRT_PKGS socat"
+if [[ -z "$SRT_PKGS" ]]; then
+  ok "srt deps present (bubblewrap, ripgrep, socat)"
 elif command -v apt-get >/dev/null 2>&1; then
-  warn "installing bubblewrap (needs sudo)…"
-  sudo apt-get update -qq && sudo apt-get install -y bubblewrap && ok "bubblewrap installed"
+  warn "installing srt deps (needs sudo):$SRT_PKGS"
+  sudo apt-get update -qq && sudo apt-get install -y $SRT_PKGS && ok "srt deps installed"
 else
-  warn "no apt-get — install 'bubblewrap' with your package manager (dnf/pacman/apk), then re-run"
+  warn "no apt-get — install these with your package manager, then re-run:$SRT_PKGS"
+fi
+
+# 1b. Ubuntu 24.04 restricts unprivileged user namespaces, which blocks bwrap
+#     ("RTM_NEWADDR Operation not permitted"). A scoped AppArmor profile fixes it.
+if [[ -f /etc/os-release ]] && grep -q 'VERSION_ID="24.04"' /etc/os-release 2>/dev/null; then
+  if [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" == "1" ]] \
+     && [[ ! -f /etc/apparmor.d/bwrap ]] && command -v bwrap >/dev/null 2>&1; then
+    warn "Ubuntu 24.04 userns restriction detected — installing a bwrap AppArmor profile (sudo)…"
+    printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n  include if exists <local/bwrap>\n}\n' \
+      | sudo tee /etc/apparmor.d/bwrap >/dev/null \
+      && sudo systemctl reload apparmor 2>/dev/null \
+      && ok "bwrap AppArmor profile installed" \
+      || warn "could not install the profile — see the srt#74 workaround, or use --isolation container"
+  fi
+fi
+
+# 1c. Docker — the alternative isolation backend (recommended on Linux VMs where
+#     srt-on-host is painful). spawnrun's --isolation container runs claude inside it.
+if command -v docker >/dev/null 2>&1; then
+  ok "docker present (enables --isolation container)"
+else
+  warn "docker not found — optional, but recommended on Linux: enables \`spawnrun … --isolation container\`"
+  warn "  install: https://docs.docker.com/engine/install/  (then add your user to the 'docker' group)"
 fi
 
 # 2. Node >=18 (don't auto-install a runtime — instruct, to avoid breaking the box).
@@ -48,13 +76,21 @@ command -v spawnrun >/dev/null 2>&1 && ok "spawnrun present" \
         || warn "spawnrun not on npm yet — clone it: git clone https://github.com/rcmiskin10/spawnrun"; }
 
 echo
-step "next (on the VM):"
-echo "  1. claude                     # log in once — subscription OAuth (device code). Do NOT set ANTHROPIC_API_KEY."
-echo "  2. spawnrun setup && spawnrun doctor   # pin billing + confirm safe (exit 0)"
-echo "  3. clone the repo you want worked on, cd into it"
-echo "  4. overnight, PR-only, on a schedule:"
-echo '       spawnrun schedule "<goal>" --cron "0 2 * * *" --pr --install'
-echo "  5. review the PRs in the morning — nothing merges without you."
+step "next (on the VM) — pick ONE isolation backend:"
+echo
+echo "  A) container isolation (recommended on Linux):"
+echo "     1. claude setup-token       # mint a subscription token (Pro/Max)"
+echo '     2. printf "CLAUDE_CODE_OAUTH_TOKEN=%s\n" "<token>" > ~/.claude.env && chmod 600 ~/.claude.env'
+echo "     3. spawnrun setup --isolation container && spawnrun doctor --isolation container"
+echo '     4. spawnrun schedule "<goal>" --cron "0 2 * * *" --pr --install --isolation container'
+echo
+echo "  B) srt host isolation:"
+echo "     1. claude                   # log in once (subscription OAuth device code). Do NOT set ANTHROPIC_API_KEY."
+echo "     2. spawnrun setup && spawnrun doctor"
+echo '     3. spawnrun schedule "<goal>" --cron "0 2 * * *" --pr --install'
+echo
+echo "  Then: clone the repo you want worked on, cd into it. Review the PRs in the morning —"
+echo "  nothing merges without you."
 echo
 warn "Tailscale = secure SSH access to this box (keep it off the public internet). The box still"
 warn "needs outbound access to api.anthropic.com + github (both in spawnrun's egress allowlist)."
