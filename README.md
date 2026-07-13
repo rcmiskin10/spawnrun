@@ -1,14 +1,29 @@
-# spawnrun
+# spawnrun 🔒 — autonomous Claude Code that can't burn the house down
 
-**Safe-by-default autonomous Claude Code.** One install gives you OS-level isolation, a hard
-subscription-billing guarantee, and a bounded PR-only agent loop — so you can let Claude Code run
-unattended (overnight, in a loop, no human in the loop) without risking your machine, your data, or a
-surprise API bill.
+<p align="center">
+  <a href="https://www.npmjs.com/package/spawnrun"><img src="https://img.shields.io/npm/v/spawnrun?style=for-the-badge&logo=npm&logoColor=white" alt="npm version"></a>
+  <a href="https://github.com/rcmiskin10/spawnrun/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rcmiskin10/spawnrun/ci.yml?branch=main&style=for-the-badge&label=tests" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-blue?style=for-the-badge" alt="Platforms">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License"></a>
+</p>
 
-`spawnrun` doesn't reinvent anything. It's an opinionated composition of tools that already exist
-(`srt`, Claude Code's headless mode, the ralph loop pattern) wired together **safe by default**, with
-the one guarantee none of them ships on its own: *you stay on your Claude subscription, never the paid
-per-token API.*
+**Let Claude Code run unattended — overnight, in a loop, no human in the loop — without risking your
+machine, your data, or a surprise API bill.** spawnrun wraps every run in an isolation sandbox with
+deny-by-default egress, hard-guarantees you stay on your Claude subscription (never the paid per-token
+API), and keeps output to a bounded, PR-only loop that never merges.
+
+It doesn't reinvent anything — it's an opinionated, safe-by-default composition of tools that already
+exist (`srt` or Docker for isolation, Claude Code's headless mode, the ralph loop pattern), with the
+one guarantee none of them ships on its own: *your subscription, never the API.*
+
+## Highlights
+
+- 🔒 **Isolation, not trust** — every run is sandboxed (`srt` on macOS/Linux, or a Docker container) with a deny-by-default egress allowlist. MCP servers, hooks, and file tools can't reach anything you didn't allow.
+- 💸 **Never a surprise API bill** — refuses to run if `ANTHROPIC_API_KEY` is set, and pins subscription OAuth. You stay on Pro/Max.
+- 🌿 **Bounded & PR-only** — iteration/turn/error caps; works on its own branch; opens a PR; **never merges** to your base branch.
+- 🐳 **Two isolation backends** — host `srt` on your Mac, or a firewalled Docker container on Linux VMs (egress locked to Anthropic).
+- 🛰️ **Runs anywhere** — local, over SSH, or inside any container/microVM, with the same command.
+- 📦 **Zero build, zero runtime deps** — pure Node ESM. `npx -y spawnrun` and go.
 
 > ⚠️ Early release (v0.1). The default `srt` backend depends on `@anthropic-ai/sandbox-runtime`, an
 > experimental Anthropic project (the `container` backend doesn't need it). Treat isolation as
@@ -30,16 +45,20 @@ silently bills the paid API. `spawnrun` closes all three holes:
 
 ## Install
 
+Requires Node ≥18 and (for `--pr`) the GitHub CLI `gh`.
+
 ```bash
-# global CLI
+# no install — just run it
+npx -y spawnrun --help
+
+# or install globally
 npm install -g spawnrun
 
-# or clone and run (zero build step)
-git clone https://github.com/rcmiskin10/spawnrun && cd spawnrun
-node src/cli.mjs --help
+# or clone (zero build step)
+git clone https://github.com/rcmiskin10/spawnrun && cd spawnrun && node src/cli.mjs --help
 ```
 
-Requires Node ≥18 and (for `--pr`) the GitHub CLI `gh`. Then, depending on the isolation backend:
+Then, depending on the isolation backend:
 - **`srt`** (default): [Claude Code](https://claude.com/claude-code) installed and logged in on a Pro/Max plan.
 - **`container`**: Docker installed, plus a subscription token in `~/.claude.env` (see [Isolation backends](#isolation-backends--srt-default-or-container)). Claude Code runs *inside* the image, so it need not be on the host.
 
