@@ -184,3 +184,5 @@ No Node? `scripts/claude-sandbox.sh` mirrors `spawnrun run` for a single bounded
 ## License
 
 MIT
+
+_Note: this README is maintained alongside the codebase; open an issue if it drifts out of date._
