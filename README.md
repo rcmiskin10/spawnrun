@@ -146,3 +146,4 @@ No Node? `scripts/claude-sandbox.sh` mirrors `spawnrun run` for a single bounded
 ## License
 
 MIT
+> Egress-locked container arm.
