@@ -13,9 +13,17 @@ function which(cmd) {
 
 // Build the shell command the scheduler will run. Absolute paths so cron's bare
 // environment resolves everything.
-function buildJobCommand({ goal, repoDir, spawnrunBin, openPR, logFile }) {
+function buildJobCommand({ goal, repoDir, spawnrunBin, openPR, logFile, config = {} }) {
   const pr = openPR ? " --pr" : "";
-  return `cd ${repoDir} && ${spawnrunBin} loop ${JSON.stringify(goal)}${pr} >> ${logFile} 2>&1`;
+  let iso = "";
+  if (config.isolation === "container") {
+    iso = " --isolation container";
+    if (config.containerImage && config.containerImage !== "spawnrun-arm")
+      iso += ` --container-image ${JSON.stringify(config.containerImage)}`;
+    if (config.containerEnvFile && config.containerEnvFile !== "~/.claude.env")
+      iso += ` --container-env-file ${JSON.stringify(config.containerEnvFile)}`;
+  }
+  return `cd ${repoDir} && ${spawnrunBin} loop ${JSON.stringify(goal)}${pr}${iso} >> ${logFile} 2>&1`;
 }
 
 export function schedule(goal, config, flags) {
@@ -26,7 +34,7 @@ export function schedule(goal, config, flags) {
   const repoDir = process.cwd();
   const spawnrunBin = which("spawnrun") || `node ${process.argv[1]}`;
   const logFile = `${repoDir}/.spawnrun-cron.log`;
-  const job = buildJobCommand({ goal, repoDir, spawnrunBin, openPR: config.openPR, logFile });
+  const job = buildJobCommand({ goal, repoDir, spawnrunBin, openPR: config.openPR, logFile, config });
   const line = `${cron} ${job}`;
 
   step(`schedule — goal: ${goal}`);

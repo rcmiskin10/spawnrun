@@ -8,7 +8,15 @@ export const DEFAULTS = {
   errorThreshold: 3, // consecutive failed passes before giving up
   maxTurns: 30, // per-pass Claude Code turn cap (bounds a single run)
 
-  // Isolation / egress. Deny-by-default: only these domains are reachable.
+  // Isolation backend. "srt" = host OS-isolation (bubblewrap/Seatbelt, default).
+  // "container" = run claude inside a Docker container as the boundary (Linux
+  // VMs where srt-on-host is painful; see the July-2026 substrate landscape doc).
+  isolation: "srt",
+  containerImage: "spawnrun-arm", // built from assets/container on setup / first run
+  containerEnvFile: "~/.claude.env", // must hold CLAUDE_CODE_OAUTH_TOKEN=… (subscription)
+  containerAllowDomains: [], // extra egress hosts beyond Anthropic, e.g. if a task needs npm
+
+  // Isolation / egress (srt backend). Deny-by-default: only these domains are reachable.
   allowedDomains: [
     "api.anthropic.com",
     "claude.ai",

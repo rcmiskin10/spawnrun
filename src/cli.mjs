@@ -29,6 +29,9 @@ ${bold("FLAGS")} (override .spawnrun.json / defaults)
   --pr                  loop: push + open a PR at the end (never merges)
   --cron "<expr>"       schedule: cron expression (e.g. "0 2 * * *")
   --install             schedule: append the cron entry to your crontab
+  --isolation <name>    how claude is isolated: srt (default) | container
+  --container-image <t> container: image name (default spawnrun-arm; auto-built)
+  --container-env-file <p>  container: file holding CLAUDE_CODE_OAUTH_TOKEN (default ~/.claude.env)
   --target <name>       where run/loop execute: local (default) | ssh | exec
   --ssh-host <host>     target ssh: remote host (e.g. you@box; Tailscale name ok)
   --remote-dir <dir>    target ssh: working dir on the remote
@@ -38,9 +41,14 @@ ${bold("FLAGS")} (override .spawnrun.json / defaults)
   -v, --version         version
 
 ${bold("SAFE BY DEFAULT")}
-  • runs Claude Code only inside srt OS-isolation with a deny-by-default egress allowlist
+  • isolates Claude Code — srt OS-isolation (default) or a Docker container — with deny-by-default egress
   • refuses to run if ANTHROPIC_API_KEY is set (would bill paid API) unless --allow-api-billing
   • the loop works on its own branch, commits each iteration, and never touches your base branch
+
+${bold("CONTAINER ISOLATION (Linux)")}  --isolation container
+  runs claude inside a throwaway Docker container (the boundary), egress firewalled
+  to Anthropic-only; auth is your subscription via ~/.claude.env (CLAUDE_CODE_OAUTH_TOKEN
+  from \`claude setup-token\`). git push + PR run on the host — no GitHub token in the container.
 
 ${dim("docs: README.md · config: .spawnrun.json (see `spawnrun init`)")}`;
 
@@ -53,6 +61,9 @@ function parseFlags(argv) {
     else if (a === "--install") flags.install = true;
     else if (a === "--allow-api-billing") flags.allowApiBilling = true;
     else if (a === "--cron") flags.cron = argv[++i];
+    else if (a === "--isolation") flags.isolation = argv[++i];
+    else if (a === "--container-image") flags.containerImage = argv[++i];
+    else if (a === "--container-env-file") flags.containerEnvFile = argv[++i];
     else if (a === "--target") flags.target = argv[++i];
     else if (a === "--ssh-host") flags.sshHost = argv[++i];
     else if (a === "--remote-dir") flags.remoteDir = argv[++i];
@@ -96,10 +107,10 @@ async function main() {
 
   switch (cmd) {
     case "setup":
-      (await import("./commands/setup.mjs")).setup();
+      (await import("./commands/setup.mjs")).setup(config);
       break;
     case "doctor":
-      (await import("./commands/doctor.mjs")).doctor();
+      (await import("./commands/doctor.mjs")).doctor(config);
       break;
     case "init":
       (await import("./commands/init.mjs")).init();
