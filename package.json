@@ -1,10 +1,21 @@
 {
-  "name": "spawnrun",
+  "name": "@spawnrun/cli",
   "version": "0.1.0",
   "description": "Safe-by-default autonomous Claude Code: OS-level isolation + a hard subscription-billing guarantee + a bounded PR-only agent loop. One install.",
   "type": "module",
   "bin": {
     "spawnrun": "src/cli.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rcmiskin10/spawnrun.git"
+  },
+  "homepage": "https://github.com/rcmiskin10/spawnrun#readme",
+  "bugs": {
+    "url": "https://github.com/rcmiskin10/spawnrun/issues"
   },
   "files": [
     "src/",

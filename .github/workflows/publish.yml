@@ -1,0 +1,29 @@
+name: publish
+
+# Token-less release via npm Trusted Publishing (OIDC).
+# One-time setup on npmjs.com: @spawnrun/cli → Settings → Trusted Publishers →
+#   GitHub Actions, repo `rcmiskin10/spawnrun`, workflow `publish.yml`, action `npm publish`.
+# Then a GitHub Release (or manual dispatch) publishes — no npm token, no 2FA prompt.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # required for OIDC trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+      # Trusted Publishing needs npm >= 11.5.1 (newer than the npm bundled with Node 22)
+      - run: npm install -g npm@latest
+      - run: node --test
+      - run: npm publish --access public

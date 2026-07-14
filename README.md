@@ -1,7 +1,7 @@
 # spawnrun 🔒 — autonomous Claude Code that can't burn the house down
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/spawnrun"><img src="https://img.shields.io/npm/v/spawnrun?style=for-the-badge&logo=npm&logoColor=white" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/@spawnrun/cli"><img src="https://img.shields.io/npm/v/@spawnrun/cli?style=for-the-badge&logo=npm&logoColor=white" alt="npm version"></a>
   <a href="https://github.com/rcmiskin10/spawnrun/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/rcmiskin10/spawnrun/ci.yml?branch=main&style=for-the-badge&label=tests" alt="CI status"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-blue?style=for-the-badge" alt="Platforms">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="MIT License"></a>
@@ -23,7 +23,7 @@ one guarantee none of them ships on its own: *your subscription, never the API.*
 - 🌿 **Bounded & PR-only** — iteration/turn/error caps; works on its own branch; opens a PR; **never merges** to your base branch.
 - 🐳 **Two isolation backends** — host `srt` on your Mac, or a firewalled Docker container on Linux VMs (egress locked to Anthropic).
 - 🛰️ **Runs anywhere** — local, over SSH, or inside any container/microVM, with the same command.
-- 📦 **Zero build, zero runtime deps** — pure Node ESM. `npx -y spawnrun` and go.
+- 📦 **Zero build, zero runtime deps** — pure Node ESM. `npx -y @spawnrun/cli` and go.
 
 > ⚠️ Early release (v0.1). The default `srt` backend depends on `@anthropic-ai/sandbox-runtime`, an
 > experimental Anthropic project (the `container` backend doesn't need it). Treat isolation as
@@ -49,10 +49,10 @@ Requires Node ≥18 and (for `--pr`) the GitHub CLI `gh`.
 
 ```bash
 # no install — just run it
-npx -y spawnrun --help
+npx -y @spawnrun/cli --help
 
-# or install globally
-npm install -g spawnrun
+# or install globally (the command is `spawnrun`)
+npm install -g @spawnrun/cli
 
 # or clone (zero build step)
 git clone https://github.com/rcmiskin10/spawnrun && cd spawnrun && node src/cli.mjs --help
